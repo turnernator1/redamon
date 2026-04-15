@@ -14,6 +14,54 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 # =============================================================================
+# BUG BOUNTY MODE — safe validation-only tool surface (no exploitation phase)
+# =============================================================================
+
+BUG_BOUNTY_TOOL_PHASE_MAP: dict[str, list[str]] = {
+    "query_graph": ["informational"],
+    "web_search": ["informational"],
+    "google_dork": ["informational"],
+    "shodan": ["informational"],
+    "execute_curl": ["informational"],
+    "execute_httpx": ["informational"],
+    "execute_subfinder": ["informational"],
+    "execute_nuclei": ["informational"],
+    "execute_playwright": ["informational"],
+    "execute_validation_probe": ["informational"],
+}
+
+
+def _deployment_mode_from_env() -> str:
+    v = os.environ.get("DEPLOYMENT_MODE", "").strip().lower()
+    return v if v else "pentest"
+
+
+def apply_bug_bounty_defaults(settings: dict[str, Any]) -> None:
+    """Mutate settings in-place when deployment is bug_bounty (env or DB)."""
+    mode = (settings.get("DEPLOYMENT_MODE") or _deployment_mode_from_env()).strip().lower()
+    settings["DEPLOYMENT_MODE"] = mode
+    if mode != "bug_bounty":
+        return
+    settings["ACTIVATE_POST_EXPL_PHASE"] = False
+    settings["HYDRA_ENABLED"] = False
+    settings["REQUIRE_APPROVAL_FOR_EXPLOITATION"] = True
+    settings["REQUIRE_APPROVAL_FOR_POST_EXPLOITATION"] = True
+    try:
+        cur = int(settings.get("MAX_ITERATIONS", 100))
+        settings["MAX_ITERATIONS"] = min(cur, 80)
+    except (TypeError, ValueError):
+        settings["MAX_ITERATIONS"] = 80
+    settings["TOOL_PHASE_MAP"] = {**BUG_BOUNTY_TOOL_PHASE_MAP}
+    builtin = (settings.get("ATTACK_SKILL_CONFIG") or {}).get("builtIn") or {}
+    settings["ATTACK_SKILL_CONFIG"] = {
+        "builtIn": {k: False for k in builtin},
+        "user": (settings.get("ATTACK_SKILL_CONFIG") or {}).get("user") or {},
+    }
+    settings["LHOST"] = ""
+    settings["NGROK_TUNNEL_ENABLED"] = False
+    settings["CHISEL_TUNNEL_ENABLED"] = False
+
+# =============================================================================
 # DANGEROUS TOOLS — require manual confirmation before execution
 # =============================================================================
 DANGEROUS_TOOLS = frozenset({
@@ -29,6 +77,13 @@ DANGEROUS_TOOLS = frozenset({
 # =============================================================================
 
 DEFAULT_AGENT_SETTINGS: dict[str, Any] = {
+    # Product mode: pentest (full) | bug_bounty (safe assistant)
+    'DEPLOYMENT_MODE': 'pentest',
+    'SUBDOMAIN_LIST': [],
+    'SCOPE_EXTRA_HOSTS': [],
+    'RATE_LIMIT_GLOBAL_RPS': 30,
+    'RATE_LIMIT_PER_HOST_COOLDOWN_MS': 500,
+
     # LLM Configuration
     'OPENAI_MODEL': 'claude-opus-4-6',
     'INFORMATIONAL_SYSTEM_PROMPT': '',
@@ -286,6 +341,13 @@ def fetch_agent_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
     settings['TARGET_DOMAIN'] = project.get('targetDomain', '')
     settings['IP_MODE'] = project.get('ipMode', False)
     settings['TARGET_IPS'] = project.get('targetIps', [])
+    settings['SUBDOMAIN_LIST'] = project.get('subdomainList', [])
+    settings['DEPLOYMENT_MODE'] = project.get('deploymentMode', DEFAULT_AGENT_SETTINGS['DEPLOYMENT_MODE'])
+    settings['SCOPE_EXTRA_HOSTS'] = project.get('scopeExtraHosts', DEFAULT_AGENT_SETTINGS['SCOPE_EXTRA_HOSTS'])
+    settings['RATE_LIMIT_GLOBAL_RPS'] = project.get('rateLimitGlobalRps', DEFAULT_AGENT_SETTINGS['RATE_LIMIT_GLOBAL_RPS'])
+    settings['RATE_LIMIT_PER_HOST_COOLDOWN_MS'] = project.get(
+        'rateLimitPerHostCooldownMs', DEFAULT_AGENT_SETTINGS['RATE_LIMIT_PER_HOST_COOLDOWN_MS']
+    )
 
     # Rules of Engagement
     settings['ROE_ENABLED'] = project.get('roeEnabled', DEFAULT_AGENT_SETTINGS['ROE_ENABLED'])
@@ -382,6 +444,8 @@ def fetch_agent_settings(project_id: str, webapp_url: str) -> dict[str, Any]:
         settings['USER_LLM_PROVIDERS'] = []
         settings['USER_SETTINGS'] = {}
 
+    apply_bug_bounty_defaults(settings)
+
     logger.info(f"Loaded {len(settings)} agent settings for project {project_id}")
     return settings
 
@@ -429,6 +493,8 @@ def load_project_settings(project_id: str) -> dict[str, Any]:
     if not webapp_url:
         logger.warning("WEBAPP_API_URL not set, using DEFAULT_AGENT_SETTINGS")
         _settings = DEFAULT_AGENT_SETTINGS.copy()
+        _settings["DEPLOYMENT_MODE"] = _deployment_mode_from_env()
+        apply_bug_bounty_defaults(_settings)
         _current_project_id = project_id
         return _settings
 
@@ -442,6 +508,8 @@ def load_project_settings(project_id: str) -> dict[str, Any]:
         logger.error(f"Failed to fetch agent settings for project {project_id}: {e}")
         logger.warning("Falling back to DEFAULT_AGENT_SETTINGS")
         _settings = DEFAULT_AGENT_SETTINGS.copy()
+        _settings["DEPLOYMENT_MODE"] = _deployment_mode_from_env()
+        apply_bug_bounty_defaults(_settings)
         _current_project_id = project_id
         return _settings
 

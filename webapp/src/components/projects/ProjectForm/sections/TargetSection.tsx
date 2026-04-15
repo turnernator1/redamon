@@ -286,6 +286,79 @@ export function TargetSection({ data, updateField, mode = 'create' }: TargetSect
           )}
 
           <div className={styles.subSection}>
+            <h3 className={styles.subSectionTitle}>Program mode & scope</h3>
+            <p className={styles.toggleDescription}>
+              Bug bounty mode restricts the AI agent to non-destructive tools and blocks exploitation phases.
+              Extra in-scope hosts apply when a program lists specific hostnames outside the primary domain subtree.
+            </p>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Deployment mode</label>
+              <select
+                className="textInput"
+                value={(data as FormData & { deploymentMode?: string }).deploymentMode ?? 'pentest'}
+                onChange={(e) =>
+                  updateField('deploymentMode' as keyof FormData, e.target.value as FormData['deploymentMode'])
+                }
+              >
+                <option value="pentest">Pentest / lab (full capabilities)</option>
+                <option value="bug_bounty">Bug bounty safe (validation-focused)</option>
+              </select>
+            </div>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel}>Extra in-scope hostnames (one per line)</label>
+              <textarea
+                className="textInput"
+                rows={3}
+                value={((data as FormData & { scopeExtraHosts?: string[] }).scopeExtraHosts || []).join('\n')}
+                onChange={(e) =>
+                  updateField(
+                    'scopeExtraHosts' as keyof FormData,
+                    e.target.value
+                      .split('\n')
+                      .map((s) => s.trim())
+                      .filter(Boolean) as FormData['scopeExtraHosts']
+                  )
+                }
+                placeholder="cdn.example.com&#10;legacy.partner.org"
+              />
+            </div>
+            <div className={styles.fieldRow}>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Global rate limit (req/s)</label>
+                <input
+                  type="number"
+                  className="textInput"
+                  min={1}
+                  max={500}
+                  value={(data as FormData & { rateLimitGlobalRps?: number }).rateLimitGlobalRps ?? 30}
+                  onChange={(e) =>
+                    updateField(
+                      'rateLimitGlobalRps' as keyof FormData,
+                      parseInt(e.target.value, 10) || 30
+                    )
+                  }
+                />
+              </div>
+              <div className={styles.fieldGroup}>
+                <label className={styles.fieldLabel}>Min delay per host (ms)</label>
+                <input
+                  type="number"
+                  className="textInput"
+                  min={0}
+                  max={60000}
+                  value={(data as FormData & { rateLimitPerHostCooldownMs?: number }).rateLimitPerHostCooldownMs ?? 500}
+                  onChange={(e) =>
+                    updateField(
+                      'rateLimitPerHostCooldownMs' as keyof FormData,
+                      parseInt(e.target.value, 10) || 500
+                    )
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className={styles.subSection}>
             <h3 className={styles.subSectionTitle}>Stealth Mode</h3>
             <div className={styles.toggleRow} style={{ gap: 'var(--space-4)' }}>
               <div style={{ flex: 1, minWidth: 0 }}>

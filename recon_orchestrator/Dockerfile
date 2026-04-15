@@ -10,11 +10,16 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
-COPY requirements.txt .
+COPY recon_orchestrator/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Shared policy (scope / rate helpers)
+COPY redamon_policy ./redamon_policy
+
 # Copy application code
-COPY *.py .
+COPY recon_orchestrator/*.py .
+
+ENV PYTHONPATH=/app
 
 # Run the FastAPI application
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8010"]

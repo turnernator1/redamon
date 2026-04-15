@@ -49,7 +49,7 @@ const CHECKBOXES = [
   {
     id: 'ai-agent',
     label:
-      'I understand the AI agent operates autonomously and may take unexpected actions including scope drift, service degradation, or unintended exploitation. Approval gates are best-effort safeguards.',
+      'I understand the AI assistant runs tools I approve where required; I stay responsible for scope, rate limits, and ensuring testing matches program rules (e.g. bug bounty safe mode disables exploitation tooling).',
   },
   {
     id: 'third-party',

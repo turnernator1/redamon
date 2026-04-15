@@ -111,6 +111,7 @@ RUN if [ "$SKIP_KB" != "true" ]; then \
 # - agentic/ : the agent itself (orchestrator, tools, prompts, skills, ...)
 COPY graph_db/ ./graph_db/    
 COPY knowledge_base/ ./knowledge_base/
+COPY redamon_policy/ ./redamon_policy/
 COPY agentic/ ./
 
 # Make knowledge_base and graph_db importable as top-level packages

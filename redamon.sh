@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION_FILE="$SCRIPT_DIR/VERSION"
 GVM_FLAG_FILE="$SCRIPT_DIR/.gvm-enabled"
 SKIPKBASE_FLAG_FILE="$SCRIPT_DIR/.skipkbase"
+BUG_BOUNTY_FLAG_FILE="$SCRIPT_DIR/.bug-bounty-enabled"
 
 # Service lists
 CORE_SERVICES="postgres neo4j recon-orchestrator kali-sandbox agent webapp"
@@ -56,6 +57,19 @@ is_gvm_enabled() {
 
 is_skipkbase() {
     [[ -f "$SKIPKBASE_FLAG_FILE" ]]
+}
+
+is_bug_bounty_enabled() {
+    [[ -f "$BUG_BOUNTY_FLAG_FILE" ]]
+}
+
+# Compose files: base + optional bug bounty overlay (see docker-compose.bounty.yml)
+# Sets global array _RCOMPOSE for: docker compose "${_RCOMPOSE[@]}"
+_redamon_compose_args() {
+    _RCOMPOSE=( -f docker-compose.yml )
+    if is_bug_bounty_enabled; then
+        _RCOMPOSE+=( -f docker-compose.bounty.yml )
+    fi
 }
 
 check_prerequisites() {
@@ -423,11 +437,13 @@ _kb_get_neo4j_count() {
 cmd_install() {
     local gvm_mode="false"
     local skipkbase="false"
+    local bounty_mode="false"
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --gvm)       gvm_mode="true" ;;
             --skipkbase) skipkbase="true" ;;
+            --bounty)    bounty_mode="true" ;;
             *) error "Unknown flag: $1"; exit 1 ;;
         esac
         shift
@@ -454,6 +470,12 @@ cmd_install() {
     else
         rm -f "$SKIPKBASE_FLAG_FILE"
     fi
+    if [[ "$bounty_mode" == "true" ]]; then
+        info "Mode: Bug bounty safe (docker-compose.bounty.yml + DEPLOYMENT_MODE=bug_bounty)"
+        touch "$BUG_BOUNTY_FLAG_FILE"
+    else
+        rm -f "$BUG_BOUNTY_FLAG_FILE"
+    fi
     echo ""
 
     # Export version for docker build arg
@@ -461,7 +483,8 @@ cmd_install() {
 
     # Build all images (tools + core services)
     info "Building all images (this may take a while on first run)..."
-    docker compose --profile tools build
+    _redamon_compose_args
+    docker compose "${_RCOMPOSE[@]}" --profile tools build
 
     # Pull GVM images with retry (large images, unreliable registry)
     if [[ "$gvm_mode" == "true" ]]; then
@@ -470,17 +493,21 @@ cmd_install() {
 
     # Start services (force-recreate ensures compose changes like command: are applied)
     info "Starting services..."
+    _redamon_compose_args
     if [[ "$gvm_mode" == "true" ]]; then
-        docker compose up -d --force-recreate
+        docker compose "${_RCOMPOSE[@]}" up -d --force-recreate
     else
         # shellcheck disable=SC2086
-        docker compose up -d --force-recreate $CORE_SERVICES
+        docker compose "${_RCOMPOSE[@]}" up -d --force-recreate $CORE_SERVICES
     fi
 
     # Show "ready" banner before the KB prompt so the user knows the app
     # is already usable (they can Ctrl+C the KB question and start working).
     echo ""
     echo -e "  ${GREEN}${BOLD}==========================================================${NC}"
+    if is_bug_bounty_enabled; then
+        echo -e "  ${GREEN}${BOLD}  Bug bounty safe mode (DEPLOYMENT_MODE=bug_bounty)${NC}"
+    fi
     echo -e "  ${GREEN}${BOLD}  RedAmon v${version} is ready!${NC}"
     echo -e "  ${GREEN}${BOLD}  Open ${CYAN}http://localhost:3000${GREEN}${BOLD} in your browser${NC}"
     echo -e "  ${GREEN}${BOLD}==========================================================${NC}"
@@ -627,17 +654,18 @@ cmd_update() {
 
     # Export version for build arg
     export_version
+    _redamon_compose_args
 
     # Rebuild tool-profile images
     if [[ ${#rebuild_tools[@]} -gt 0 ]]; then
         info "Rebuilding tool images: ${rebuild_tools[*]}"
-        docker compose --profile tools build "${rebuild_tools[@]}"
+        docker compose "${_RCOMPOSE[@]}" --profile tools build "${rebuild_tools[@]}"
     fi
 
     # Rebuild core service images
     if [[ ${#rebuild_core[@]} -gt 0 ]]; then
         info "Rebuilding service images: ${rebuild_core[*]}"
-        docker compose build "${rebuild_core[@]}"
+        docker compose "${_RCOMPOSE[@]}" build "${rebuild_core[@]}"
     fi
 
     # Clean up dangling images left by rebuilds
@@ -649,7 +677,7 @@ cmd_update() {
     if [[ ${#rebuild_core[@]} -gt 0 ]]; then
         info "Restarting rebuilt services..."
         for svc in "${rebuild_core[@]}"; do
-            docker compose up -d --no-deps "$svc"
+            docker compose "${_RCOMPOSE[@]}" up -d --no-deps "$svc"
         done
     fi
 
@@ -657,13 +685,13 @@ cmd_update() {
     if [[ "$rebuild_all" == "true" ]] && is_gvm_enabled; then
         info "Recreating GVM containers to apply compose changes..."
         pull_gvm_images
-        docker compose up -d --force-recreate gvm-redis gvm-postgres gvmd gvm-ospd
+        docker compose "${_RCOMPOSE[@]}" up -d --force-recreate gvm-redis gvm-postgres gvmd gvm-ospd
     fi
 
     # Restart services with volume-mounted code changes (no rebuild needed)
     if [[ ${#restart_only[@]} -gt 0 ]]; then
         info "Restarting services for code changes: ${restart_only[*]}"
-        docker compose restart "${restart_only[@]}"
+        docker compose "${_RCOMPOSE[@]}" restart "${restart_only[@]}"
     fi
 
     echo ""
@@ -692,7 +720,8 @@ ensure_tool_images() {
     if [[ "$missing" == "true" ]]; then
         info "Tool images not found, building them (first time only)..."
         export_version
-        docker compose --profile tools build
+        _redamon_compose_args
+        docker compose "${_RCOMPOSE[@]}" --profile tools build
         success "Tool images built."
     fi
 }
@@ -710,19 +739,22 @@ cmd_up_dev() {
 
     info "Starting RedAmon in DEV mode (GVM: ${gvm_flag})..."
 
+    _redamon_compose_args
+    local -a DEV_MERGED=( "${_RCOMPOSE[@]}" -f docker-compose.dev.yml )
     if [[ "$gvm_flag" == "true" ]]; then
         pull_gvm_images
-        # shellcheck disable=SC2086
-        docker compose $DEV_COMPOSE up -d
+        docker compose "${DEV_MERGED[@]}" up -d
     else
-        # shellcheck disable=SC2086
-        docker compose $DEV_COMPOSE up -d $CORE_SERVICES
+        docker compose "${DEV_MERGED[@]}" up -d $CORE_SERVICES
     fi
 
     # Show "ready" banner before the KB prompt so the user knows the app
     # is already usable (they can Ctrl+C the KB question and start working).
     echo ""
     echo -e "  ${GREEN}${BOLD}==========================================================${NC}"
+    if is_bug_bounty_enabled; then
+        echo -e "  ${GREEN}${BOLD}  Bug bounty safe mode (DEPLOYMENT_MODE=bug_bounty)${NC}"
+    fi
     echo -e "  ${GREEN}${BOLD}  RedAmon DEV is ready!${NC}"
     echo -e "  ${GREEN}${BOLD}  Open ${CYAN}http://localhost:3000${GREEN}${BOLD} in your browser (hot-reload)${NC}"
     echo -e "  ${GREEN}${BOLD}==========================================================${NC}"
@@ -761,17 +793,21 @@ cmd_up() {
         pull_gvm_images
     fi
 
+    _redamon_compose_args
     if [[ "$gvm_mode" == "true" ]]; then
-        docker compose up -d --force-recreate
+        docker compose "${_RCOMPOSE[@]}" up -d --force-recreate
     else
         # shellcheck disable=SC2086
-        docker compose up -d --force-recreate $CORE_SERVICES
+        docker compose "${_RCOMPOSE[@]}" up -d --force-recreate $CORE_SERVICES
     fi
 
     # Show "ready" banner before the KB prompt so the user knows the app
     # is already usable (they can Ctrl+C the KB question and start working).
     echo ""
     echo -e "  ${GREEN}${BOLD}==========================================================${NC}"
+    if is_bug_bounty_enabled; then
+        echo -e "  ${GREEN}${BOLD}  Bug bounty safe mode (DEPLOYMENT_MODE=bug_bounty)${NC}"
+    fi
     echo -e "  ${GREEN}${BOLD}  RedAmon is ready!${NC}"
     echo -e "  ${GREEN}${BOLD}  Open ${CYAN}http://localhost:3000${GREEN}${BOLD} in your browser${NC}"
     echo -e "  ${GREEN}${BOLD}==========================================================${NC}"
@@ -799,7 +835,8 @@ cmd_up() {
 
 cmd_down() {
     info "Stopping RedAmon..."
-    docker compose down
+    _redamon_compose_args
+    docker compose "${_RCOMPOSE[@]}" down
     success "All services stopped. Volumes and images preserved."
 }
 
@@ -814,7 +851,8 @@ cmd_clean() {
     fi
 
     info "Stopping containers..."
-    docker compose --profile tools down
+    _redamon_compose_args
+    docker compose "${_RCOMPOSE[@]}" --profile tools down
 
     info "Removing RedAmon images..."
     remove_redamon_images
@@ -843,7 +881,8 @@ cmd_purge() {
     fi
 
     info "Stopping containers and removing volumes..."
-    docker compose --profile tools down --volumes --remove-orphans
+    _redamon_compose_args
+    docker compose "${_RCOMPOSE[@]}" --profile tools down --volumes --remove-orphans
 
     info "Removing RedAmon images..."
     remove_redamon_images
@@ -1093,10 +1132,13 @@ cmd_help() {
     echo -e "${BOLD}Commands:${NC}"
     echo -e "  ${GREEN}install${NC}              Build and start RedAmon (without GVM)"
     echo -e "  ${GREEN}install --gvm${NC}        Build and start RedAmon (with GVM/OpenVAS)"
+    echo -e "  ${GREEN}install --bounty${NC}     Same as install + bug bounty safe mode (compose overlay)"
     echo -e "  ${GREEN}install --skipkbase${NC}  Build without Knowledge Base (~4.4 GB lighter)"
     echo -e "  ${GREEN}update${NC}           Pull latest version and smart-rebuild changed services"
     echo -e "  ${GREEN}up${NC}               Start services"
+    echo -e "  ${GREEN}up bounty${NC}        Start with bug bounty safe mode (DEPLOYMENT_MODE=bug_bounty)"
     echo -e "  ${GREEN}up dev${NC}           Start in dev mode (hot-reload, auto-detects GVM mode)"
+    echo -e "  ${GREEN}up dev bounty${NC}    Dev mode + bug bounty safe overlay"
     echo -e "  ${GREEN}down${NC}             Stop services (preserves data)"
     echo -e "  ${GREEN}clean${NC}            Remove containers and images (keeps data)"
     echo -e "  ${GREEN}purge${NC}            Remove everything including all data"
@@ -1110,7 +1152,9 @@ cmd_help() {
     echo "  ./redamon.sh install --skipkbase   # Lightweight (Tavily-only, no KB)"
     echo "  ./redamon.sh update           # Update to latest version"
     echo "  ./redamon.sh up               # Start after reboot"
+    echo "  ./redamon.sh up bounty        # Bug bounty safe mode (no Metasploit MCP, etc.)"
     echo "  ./redamon.sh up dev           # Dev mode with hot-reload (auto-detects GVM)"
+    echo "  ./redamon.sh up dev bounty    # Dev + bug bounty overlay"
     echo "  ./redamon.sh kb build lite    # Build Knowledge Base"
     echo "  ./redamon.sh kb update        # Refresh all KB sources"
     echo "  ./redamon.sh kb stats         # Show KB chunk counts"
@@ -1127,7 +1171,27 @@ case "${1:-help}" in
     install) shift; cmd_install "$@" ;;
     update)  cmd_update ;;
     up)
-        if [[ "${2:-}" == "dev" ]]; then
+        shift
+        use_dev=false
+        use_bounty=false
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                dev) use_dev=true ;;
+                bounty) use_bounty=true ;;
+                *)
+                    error "Unknown option for up: $1 (use: up | up dev | up bounty | up dev bounty)"
+                    exit 1
+                    ;;
+            esac
+            shift
+        done
+        if [[ "$use_bounty" == "true" ]]; then
+            touch "$BUG_BOUNTY_FLAG_FILE"
+            info "Bug bounty compose overlay enabled (${BUG_BOUNTY_FLAG_FILE})"
+        else
+            rm -f "$BUG_BOUNTY_FLAG_FILE"
+        fi
+        if [[ "$use_dev" == "true" ]]; then
             cmd_up_dev
         else
             cmd_up

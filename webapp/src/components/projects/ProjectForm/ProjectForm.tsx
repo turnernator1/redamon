@@ -132,6 +132,10 @@ const MINIMAL_DEFAULTS: Partial<ProjectFormData> = {
   subdomainList: [],
   ipMode: false,
   targetIps: [],
+  deploymentMode: 'pentest',
+  scopeExtraHosts: [],
+  rateLimitGlobalRps: 30,
+  rateLimitPerHostCooldownMs: 500,
   scanModules: ['domain_discovery', 'port_scan', 'http_probe', 'resource_enum', 'vuln_scan'],
 }
 

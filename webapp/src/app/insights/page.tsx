@@ -89,8 +89,8 @@ export default function InsightsPage() {
     return [
       { label: 'Total Nodes', value: go?.totalNodes || 0 },
       { label: 'Vulns & CVEs', value: (v?.severityDistribution?.reduce((s, d) => s + d.count, 0) || 0) + (v?.cveSeverity?.reduce((s, d) => s + d.count, 0) || 0), accent: 'var(--status-error)' },
-      { label: 'Attack Chains', value: ac?.chains?.length || 0, accent: 'var(--accent-primary)' },
-      { label: 'Exploit Successes', value: ac?.exploitSuccesses?.length || 0, accent: 'var(--status-error)' },
+      { label: 'Finding timelines', value: ac?.chains?.length || 0, accent: 'var(--accent-primary)' },
+      { label: 'Confirmed high-risk steps', value: ac?.exploitSuccesses?.length || 0, accent: 'var(--status-error)' },
       { label: 'Chain Findings', value: ac?.findingsByType?.reduce((s, d) => s + d.count, 0) || 0, accent: 'var(--status-warning)' },
       { label: 'Agent Sessions', value: a?.conversations.total || 0, accent: 'var(--accent-secondary)' },
     ]
@@ -138,9 +138,9 @@ export default function InsightsPage() {
         </div>
       </div>
 
-      {/* Attack Chains & Exploits */}
+      {/* Agent timelines & findings (legacy graph: AttackChain) */}
       <div className={styles.section}>
-        <div className={styles.sectionTitle}>Attack Chains & Exploits</div>
+        <div className={styles.sectionTitle}>Finding timelines & agent activity</div>
         <div className={styles.grid4}>
           <ChainSuccessRatePie data={attackChains.data?.chainSuccessRate} isLoading={attackChains.isLoading} />
           <FindingTypesBar data={attackChains.data?.findingsByType} isLoading={attackChains.isLoading} />

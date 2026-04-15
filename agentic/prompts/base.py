@@ -79,6 +79,21 @@ def build_tool_name_enum(allowed_tools):
 
 def build_phase_definitions():
     """Build Phase Definitions section — tool lists removed (Available Tools table covers them)."""
+    from project_settings import get_setting
+
+    if get_setting("DEPLOYMENT_MODE") == "bug_bounty":
+        return "\n".join(
+            [
+                "### Phase Definitions (Bug bounty safe mode)\n",
+                "**SINGLE ASSISTANT MODE** — exploitation and post-exploitation phases are disabled.",
+                "- Purpose: Review recon data, form hypotheses, run **non-destructive** validation probes only.",
+                "- You must NOT request phase transitions to exploitation or post-exploitation.",
+                "- Use `execute_validation_probe` for header checks and safe response comparison only.",
+                "- All requests must respect program scope (target domain and optional extra in-scope hosts).",
+                "\nSee **Available Tools** for allowed actions in this deployment.",
+            ]
+        )
+
     lines = [
         "### Phase Definitions\n",
         "**INFORMATIONAL** (Default starting phase)",

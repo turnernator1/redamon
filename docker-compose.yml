@@ -5,7 +5,7 @@
 # Stop:   docker compose down
 # Logs:   docker compose logs -f
 # Build:  docker compose --profile tools build
-# GVM:    Starts automatically with `docker compose up -d`
+# GVM:    Optional — `docker compose --profile gvm up -d` (not started by default)
 #         (first run takes ~10-15 min for feed sync)
 #         Default credentials: admin / admin (auto-created by gvmd)
 #         Change password: docker compose exec -u gvmd gvmd gvmd --user=admin --new-password='<password>'
@@ -71,6 +71,7 @@ services:
   # --- Data containers (init-only, exit after populating volumes) ---
 
   gvm-vt:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/vulnerability-tests
     container_name: redamon-gvm-vt
     environment:
@@ -79,24 +80,28 @@ services:
       - vt_data:/mnt
 
   gvm-notus-data:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/notus-data
     container_name: redamon-gvm-notus-data
     volumes:
       - notus_data:/mnt
 
   gvm-scap-data:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/scap-data
     container_name: redamon-gvm-scap-data
     volumes:
       - scap_data:/mnt
 
   gvm-cert-bund-data:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/cert-bund-data
     container_name: redamon-gvm-cert-data
     volumes:
       - cert_data:/mnt
 
   gvm-dfn-cert-data:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/dfn-cert-data
     container_name: redamon-gvm-dfn-cert
     volumes:
@@ -105,6 +110,7 @@ services:
       - gvm-cert-bund-data
 
   gvm-data-objects:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/data-objects
     container_name: redamon-gvm-data-objects
     environment:
@@ -113,6 +119,7 @@ services:
       - data_objects:/mnt
 
   gvm-report-formats:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/report-formats
     container_name: redamon-gvm-report-formats
     environment:
@@ -123,6 +130,7 @@ services:
       - gvm-data-objects
 
   gvm-gpg-data:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/gpg-data
     container_name: redamon-gvm-gpg-data
     volumes:
@@ -131,6 +139,7 @@ services:
   # --- GVM runtime services ---
 
   gvm-redis:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/redis-server:stable
     container_name: redamon-gvm-redis
     restart: on-failure
@@ -138,6 +147,7 @@ services:
       - gvm_redis_socket:/run/redis/
 
   gvm-postgres-init:
+    profiles: ["gvm"]
     image: alpine:3.20
     container_name: redamon-gvm-postgres-init
     volumes:
@@ -146,6 +156,7 @@ services:
     entrypoint: ["/bin/sh", "-c", "rm -f /var/run/postgresql/.s.PGSQL.5432.lock /var/run/postgresql/.s.PGSQL.5432 /var/lib/postgresql/17/main/postmaster.pid && echo 'Cleaned stale PG locks'"]
 
   gvm-postgres:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/pg-gvm:stable
     container_name: redamon-gvm-postgres
     restart: on-failure
@@ -157,6 +168,7 @@ services:
         condition: service_completed_successfully
 
   gvmd:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/gvmd:stable
     container_name: redamon-gvm-gvmd
     restart: on-failure
@@ -185,6 +197,7 @@ services:
         condition: service_completed_successfully
 
   gvm-ospd:
+    profiles: ["gvm"]
     image: registry.community.greenbone.net/community/ospd-openvas:stable
     container_name: redamon-gvm-ospd
     restart: on-failure
@@ -259,7 +272,9 @@ services:
   # ===========================================================================
 
   recon-orchestrator:
-    build: ./recon_orchestrator
+    build:
+      context: .
+      dockerfile: recon_orchestrator/Dockerfile
     container_name: redamon-recon-orchestrator
     ports:
       - "${RECON_ORCH_PORT:-8010}:8010"

@@ -1,0 +1,22 @@
+# RedAmon — Bug bounty safe overlay
+# Usage: docker compose -f docker-compose.yml -f docker-compose.bounty.yml up -d
+#
+# Sets DEPLOYMENT_MODE=bug_bounty for agent and MCP (no Metasploit MCP, blocked shell/hydra/code).
+# Start GVM stack with: docker compose -f docker-compose.yml -f docker-compose.bounty.yml --profile gvm up -d
+
+services:
+  agent:
+    environment:
+      DEPLOYMENT_MODE: bug_bounty
+
+  kali-sandbox:
+    environment:
+      DEPLOYMENT_MODE: bug_bounty
+
+  recon-orchestrator:
+    environment:
+      DEPLOYMENT_MODE: bug_bounty
+
+  webapp:
+    environment:
+      DEPLOYMENT_MODE: bug_bounty

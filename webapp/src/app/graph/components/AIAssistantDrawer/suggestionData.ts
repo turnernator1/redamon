@@ -30,7 +30,7 @@ export const INFORMATIONAL_GROUPS: SESubGroup[] = [
         suggestions: [
           { label: 'Critical and high severity CVEs', prompt: 'Query the graph for all vulnerabilities with CVSS >= 7.0, sorted by severity. For each, show the CVE ID, CVSS score, affected service/technology, and the host where it was found.' },
           { label: 'CISA KEV matches', prompt: 'Query the graph for all discovered CVEs, then use web_search to check which ones appear in the CISA Known Exploited Vulnerabilities catalog. List matches with their required remediation dates.' },
-          { label: 'Exploitable CVEs with Metasploit modules', prompt: 'Query the graph for all CVEs found, then use web_search to identify which ones have known Metasploit exploit modules. List the module path, target service, and affected host.' },
+          { label: 'CVEs with public advisories', prompt: 'Query the graph for all CVEs found, then use web_search to summarize official vendor advisories and patch levels. Do not run exploitation; list affected assets and remediation guidance only.' },
           { label: 'Prioritized risk summary', prompt: 'Query the graph for all vulnerabilities, technologies, and exposed services. Create a prioritized risk assessment ranked by: 1) CVSS score, 2) exploit availability, 3) exposure level. Include a top-10 most critical findings table.' },
           { label: 'CVEs with public exploit code', prompt: 'Query the graph for all CVEs, then use web_search to find which have public exploit code on GitHub or ExploitDB. List the CVE, affected asset, and exploit URL for each.' },
         ],
@@ -89,9 +89,9 @@ export const INFORMATIONAL_GROUPS: SESubGroup[] = [
       {
         suggestions: [
           { label: 'GitHub leaked secrets inventory', prompt: 'Query the graph for all GitHub secrets found (API keys, tokens, passwords, private keys). Categorize by type, affected service, and assess which ones could still be valid.' },
-          { label: 'Validate leaked credentials', prompt: 'Query the graph for all discovered GitHub secrets and credentials. Use execute_curl or execute_code to test which API keys and tokens are still active without triggering rate limits.' },
-          { label: 'Brute-forceable service inventory', prompt: 'Query the graph for all services that expose authentication (SSH, FTP, RDP, SMB, MySQL, PostgreSQL, HTTP Basic/Form Auth, Tomcat Manager). List host, port, and service type for each.' },
-          { label: 'Default credential lookup', prompt: 'Query the graph for all discovered services and technologies. Use web_search to look up default credentials for each vendor/product, then compile a list of default username/password pairs to test.' },
+          { label: 'Secret exposure triage (no credential testing)', prompt: 'Query the graph for all discovered GitHub secrets and similar findings. Classify by type and recommend rotation and revocation — do not authenticate or validate secrets against live services without explicit program permission.' },
+          { label: 'Authentication surface inventory', prompt: 'Query the graph for services that expose login or admin interfaces (host, port, URL). List for manual review only — no password guessing or credential stuffing.' },
+          { label: 'Hardening references', prompt: 'For technologies in the graph, use web_search to cite vendor hardening guides and secure configuration baselines. Do not generate credential lists to try against targets.' },
         ],
       },
     ],

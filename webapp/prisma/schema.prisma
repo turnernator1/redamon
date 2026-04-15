@@ -137,6 +137,13 @@ model Project {
   stealthMode                 Boolean  @default(false) @map("stealth_mode")
   targetGuardrailEnabled      Boolean  @default(true) @map("target_guardrail_enabled")
 
+  // Bug bounty / safe mode — pentest | bug_bounty (agent + policy)
+  deploymentMode              String   @default("pentest") @map("deployment_mode")
+  // Extra hostnames explicitly in program scope (in addition to targetDomain subtree)
+  scopeExtraHosts             String[] @default([]) @map("scope_extra_hosts")
+  rateLimitGlobalRps          Int      @default(30) @map("rate_limit_global_rps")
+  rateLimitPerHostCooldownMs  Int      @default(500) @map("rate_limit_per_host_cooldown_ms")
+
   // ========== RECON PRESET ==========
   reconPresetId               String?  @map("recon_preset_id")
 

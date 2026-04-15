@@ -969,6 +969,23 @@ async def think_node(state: AgentState, config, *, llm, guidance_queues, neo4j_c
         phase_transition = decision.phase_transition
         to_phase = phase_transition.to_phase if phase_transition else "exploitation"
 
+        if get_setting("DEPLOYMENT_MODE") == "bug_bounty" and to_phase in (
+            "exploitation",
+            "post_exploitation",
+        ):
+            logger.warning(
+                f"[{user_id}/{project_id}/{session_id}] Bug bounty mode: blocking transition to {to_phase}"
+            )
+            updates["messages"] = [
+                AIMessage(
+                    content=(
+                        "Bug bounty safe mode does not include exploitation or post-exploitation phases. "
+                        "Continue with recon review, hypotheses, and non-destructive validation only."
+                    )
+                )
+            ]
+            return updates
+
         # Block post-exploitation if ACTIVATE_POST_EXPL_PHASE=False
         if to_phase == "post_exploitation" and not get_setting('ACTIVATE_POST_EXPL_PHASE', True):
             logger.warning(f"[{user_id}/{project_id}/{session_id}] Blocking post_exploitation transition: ACTIVATE_POST_EXPL_PHASE=False")

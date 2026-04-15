@@ -146,8 +146,14 @@ def run_all_servers_sse():
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
 
+    # Bug bounty mode: no Metasploit MCP (exploitation framework)
+    servers_to_run = dict(SERVERS)
+    if os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty":
+        servers_to_run.pop("metasploit", None)
+        logger.info("DEPLOYMENT_MODE=bug_bounty — skipping metasploit MCP server")
+
     # Start each server in a separate process
-    for name, config in SERVERS.items():
+    for name, config in servers_to_run.items():
         p = Process(
             target=run_server,
             args=(name, config, "sse"),
@@ -159,7 +165,7 @@ def run_all_servers_sse():
 
     logger.info("All MCP servers started successfully")
     logger.info("Servers available at:")
-    for name, config in SERVERS.items():
+    for name, config in servers_to_run.items():
         logger.info(f"  - {name}: http://0.0.0.0:{config['port']}")
 
     # Wait for all processes

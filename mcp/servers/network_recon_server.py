@@ -431,6 +431,11 @@ def kali_shell(command: str) -> str:
         Check installed tools:
         - "which sqlmap nikto wfuzz ffuf hydra"
     """
+    if os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty":
+        return (
+            "[BLOCKED] Interactive shell is disabled in bug bounty safe mode. "
+            "Use scoped tools (execute_curl, execute_httpx, execute_nuclei with program-approved args) only."
+        )
     try:
         result = subprocess.run(
             ["bash", "-c", command],
@@ -485,6 +490,9 @@ def execute_code(code: str, language: str = "python", filename: str = "exploit")
     """
     if not code or not code.strip():
         return "[ERROR] No code provided to execute"
+
+    if os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty":
+        return "[BLOCKED] Arbitrary code execution is disabled in bug bounty safe mode."
 
     # Normalize language and map to (extension, interpreter_or_None)
     language = language.lower().strip()
@@ -615,6 +623,9 @@ def execute_hydra(args: str) -> str:
         Colon-separated user:pass file:
         - "-C /usr/share/metasploit-framework/data/wordlists/piata_ssh_userpass.txt -f ssh://10.0.0.5"
     """
+    if os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty":
+        return "[BLOCKED] Credential brute force is disabled in bug bounty safe mode."
+
     global _hydra_output, _hydra_active, _hydra_command, _hydra_start_time
 
     try:

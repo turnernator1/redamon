@@ -130,6 +130,15 @@ _EXECUTE_NUCLEI_DOC = f"""Execute nuclei vulnerability scanner with any valid CL
 @mcp.tool()
 def execute_nuclei(args: str) -> str:
     __doc__ = _EXECUTE_NUCLEI_DOC  # noqa: F841 — assigned for clarity; actual doc set below
+    if os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty":
+        al = args.lower()
+        if "interactsh" in al or "/opt/nuclei-templates/" in args or " -it" in f" {al}":
+            return (
+                "[BLOCKED] Interactsh, custom template paths, and -it are not allowed in bug bounty safe mode. "
+                "Use severity-limited scans against in-scope URLs only."
+            )
+        if "-severity" not in al:
+            args = f"{args} -severity info,low,medium,high".strip()
     try:
         cmd_args = shlex.split(args)
         result = subprocess.run(

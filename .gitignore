@@ -153,6 +153,7 @@ internal/
 
 # RedAmon local config (created by redamon.sh)
 .gvm-enabled
+.bug-bounty-enabled
 .skipkbase
 
 # Claude Code config

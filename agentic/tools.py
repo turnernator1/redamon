@@ -111,6 +111,9 @@ class MCPToolsManager:
             ("playwright", self.playwright_url, 60, 120),            # 2 min read
         ]
 
+        if os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty":
+            server_configs = [s for s in server_configs if s[0] != "metasploit"]
+
         for server_name, url, timeout, sse_read_timeout in server_configs:
             try:
                 logger.info(f"Connecting to MCP {server_name} server at {url}")
@@ -134,9 +137,16 @@ class MCPToolsManager:
                 mcp_tools = await self.client.get_tools()
 
                 all_tools = []
+                bug_bounty = os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty"
+                blocked_mcp = frozenset({
+                    "kali_shell", "execute_code", "execute_hydra", "metasploit_console",
+                    "msf_restart",
+                })
                 # Cache tools by name for easy access
                 for tool in mcp_tools:
                     tool_name = getattr(tool, 'name', str(tool))
+                    if bug_bounty and tool_name in blocked_mcp:
+                        continue
                     self._tools_cache[tool_name] = tool
                     all_tools.append(tool)
 
@@ -1375,6 +1385,19 @@ async def _action_count(api_key: str, query: str) -> str:
         return f"Shodan count error: {str(e)}"
 
 
+@tool
+async def execute_validation_probe(check_type: str, url: str, second_url: str = "") -> str:
+    """
+    Non-destructive validation only (bug bounty mode). check_type: http_headers | response_diff.
+    URLs must match project scope. No exploits or destructive tests.
+    For response_diff, set second_url to compare two authorized URLs (e.g. two user roles).
+    """
+    from validation_checks import run_validation_probe
+
+    su = second_url.strip() if second_url else None
+    return await run_validation_probe(check_type.strip().lower(), url.strip(), second_url=su)
+
+
 def _handle_http_error(e: 'httpx.HTTPStatusError', action: str) -> str:
     """Common HTTP error handler for all Shodan actions."""
     status = e.response.status_code
@@ -1427,11 +1450,21 @@ class PhaseAwareToolExecutor:
         if google_dork_tool:
             self._all_tools["google_dork"] = google_dork_tool
 
+        self._all_tools["execute_validation_probe"] = execute_validation_probe
+
     def register_mcp_tools(self, tools: List) -> None:
         """Register MCP tools after they're loaded."""
+        bug_bounty = os.environ.get("DEPLOYMENT_MODE", "").strip().lower() == "bug_bounty"
+        blocked_mcp = frozenset({
+            "kali_shell", "execute_code", "execute_hydra", "metasploit_console",
+            "msf_restart",
+        })
         for tool in tools:
             tool_name = getattr(tool, 'name', None)
             if tool_name:
+                if bug_bounty and tool_name in blocked_mcp:
+                    logger.info("Bug bounty mode: not registering MCP tool %s", tool_name)
+                    continue
                 self._all_tools[tool_name] = tool
 
     def update_web_search_tool(self, tool: callable) -> None:
@@ -1559,6 +1592,14 @@ class PhaseAwareToolExecutor:
                 # Google dork tool expects 'query' argument
                 query = tool_args.get("query", "")
                 output = await tool.ainvoke(query)
+            elif tool_name == "execute_validation_probe":
+                output = await tool.ainvoke(
+                    {
+                        "check_type": tool_args.get("check_type", "http_headers"),
+                        "url": tool_args.get("url", ""),
+                        "second_url": tool_args.get("second_url", "") or "",
+                    }
+                )
             elif tool_name == "execute_wpscan":
                 # Inject WPScan API token if configured and not already in args
                 args = tool_args.get("args", "")

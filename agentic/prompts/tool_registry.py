@@ -6,6 +6,19 @@ Dict insertion order defines tool priority (first = highest).
 """
 
 TOOL_REGISTRY = {
+    "execute_validation_probe": {
+        "purpose": "Non-destructive HTTP validation",
+        "when_to_use": "Bug bounty mode — header review and safe response comparison between two in-scope URLs",
+        "args_format": (
+            '"check_type": "http_headers" | "response_diff", '
+            '"url": "https://...", '
+            '"second_url": "https://..." (required for response_diff)'
+        ),
+        "description": (
+            "**execute_validation_probe** — curated, scope-checked GETs only. "
+            "No payloads, no brute force, no SSRF to internal networks."
+        ),
+    },
     "query_graph": {
         "purpose": "Neo4j database queries",
         "when_to_use": "PRIMARY - Check graph first for recon data",
